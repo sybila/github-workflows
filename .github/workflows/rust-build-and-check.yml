@@ -22,6 +22,10 @@ on:
     secrets:
       CODECOV_TOKEN:
         required: true
+      # Optional token used by `fmt-fix` to push formatting fixes to pull request branches (see
+      # that job). Without it, `fmt-fix` does nothing and `fmt` simply fails on bad formatting.
+      FORMAT_PUSH_TOKEN:
+        required: false
 
 env:
   # A fixed version used for testing, so that the builds don't
@@ -46,6 +50,78 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: rustfmt
       - run: cargo fmt --all -- --check
+
+  # On a pull request whose formatting check failed, run `cargo fmt` and push the result to the
+  # pull request branch as a new commit. The new commit then gets its own, complete CI run.
+  #
+  # This only happens for pull requests: pushes to a branch without a pull request keep the
+  # plain `fmt` check, so work in progress is never rewritten. It also needs the optional
+  # FORMAT_PUSH_TOKEN secret, for two reasons:
+  #  - a commit pushed with the default GITHUB_TOKEN does not trigger any workflow, so the fixed
+  #    commit would have no CI results;
+  #  - with its own token, this job does not need `contents: write` from the calling workflow.
+  # A fine-grained personal access token (or a GitHub App token) with "Contents: read and write"
+  # access to the repository works. Pull requests from forks are skipped, because their branches
+  # are not in this repository and fork workflows do not receive secrets.
+  fmt-fix:
+    name: Rustfmt (fix pull request)
+    needs: fmt
+    if: >-
+      always() &&
+      needs.fmt.result == 'failure' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the push token
+        id: token
+        env:
+          FORMAT_PUSH_TOKEN: ${{ secrets.FORMAT_PUSH_TOKEN }}
+        run: |
+          if [ -n "$FORMAT_PUSH_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::FORMAT_PUSH_TOKEN is not set; formatting is not fixed automatically."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.available == 'true'
+        uses: actions/checkout@v5
+        with:
+          # The pull request branch itself, not the merge commit that is checked by default.
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.FORMAT_PUSH_TOKEN }}
+      - name: Check that the branch has not moved
+        id: branch
+        if: steps.token.outputs.available == 'true'
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # If new commits arrived in the meantime, their own run fixes the formatting instead.
+          if [ "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The pull request branch has new commits; leaving the formatting to their run."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.branch.outputs.current == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt
+      - name: Commit and push the formatting fix
+        if: steps.branch.outputs.current == 'true'
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "::notice::cargo fmt made no changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --all --message "Apply cargo fmt"
+          git push origin "HEAD:$BRANCH"
 
   # Check docs
   docs:
