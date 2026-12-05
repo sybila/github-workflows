@@ -55,6 +55,13 @@ name: Reusable PR-Agent pull request review
 #
 #   model       default prefixed model name, e.g. openrouter/anthropic/claude-sonnet-5
 #   max-tokens  optional context window in tokens (default: 32000)
+#   ai-timeout  optional time limit of one model request in seconds (default: 3600)
+#
+# Request time limit: PR-Agent's own default is 120 seconds, which a review of a large diff with
+# a large context window easily exceeds. `config.ai_timeout` is a host-only setting, so it cannot
+# be changed in a comment; it comes from the `ai-timeout` input instead. A request that runs out
+# of time is not retried on the same model (it would most likely run out of time again), and the
+# job itself stops after `timeout-minutes` below, so keep the input under that.
 #
 # Choosing a model in a comment
 # -----------------------------
@@ -103,6 +110,10 @@ on:
         type: string
         default: ''
       max-tokens:
+        required: false
+        type: string
+        default: ''
+      ai-timeout:
         required: false
         type: string
         default: ''
@@ -172,6 +183,9 @@ jobs:
           # explicit token limit.
           config.custom_model_max_tokens: ${{ inputs.max-tokens || '32000' }}
           config.max_model_tokens: ${{ inputs.max-tokens || '32000' }}
+          # The time limit of one model request (see "Request time limit" above).
+          config.ai_timeout: ${{ inputs.ai-timeout || '3600' }}
+          config.retry_same_model_on_timeout: "false"
           # `openrouter/` models.
           OPENROUTER.KEY: ${{ secrets.OPENROUTER_API_KEY }}
           # `openai/` models: the Sybila endpoint takes the place of the OpenAI API.
