@@ -19,6 +19,14 @@ on:
         required: false
         type: string
         default: '3.13'
+      # The time limit, in seconds, of one test binary in the coverage run (tarpaulin's
+      # `--timeout`). Tarpaulin's own default of 60 seconds is easy to exceed: the coverage build is
+      # an unoptimized, instrumented one, so a test suite that takes well under a minute in a
+      # normal debug build can take several times as long there.
+      coverage-timeout:
+        required: false
+        type: string
+        default: '300'
     secrets:
       CODECOV_TOKEN:
         required: true
@@ -35,6 +43,7 @@ env:
   MIN_RUST_VERSION: ${{ inputs.min-rust-version }}
   CARGO_FEATURES: ${{ inputs.features }}
   PYTHON_VERSION: ${{ inputs.python-version }}
+  COVERAGE_TIMEOUT: ${{ inputs.coverage-timeout }}
   RUSTFLAGS: "-D warnings"
   RUSTDOCFLAGS: "-D warnings"
 
@@ -210,7 +219,7 @@ jobs:
           tool: cargo-tarpaulin
       - name: Generate code coverage
         run: |
-          cargo +nightly tarpaulin --engine llvm --lib --doc --examples ${{ env.CARGO_FEATURES }} --out xml
+          cargo +nightly tarpaulin --engine llvm --lib --doc --examples ${{ env.CARGO_FEATURES }} --timeout ${{ env.COVERAGE_TIMEOUT }} --out xml
       - name: Upload to codecov.io
         uses: codecov/codecov-action@v6
         if: ${{ env.CODECOV_TOKEN != '' }}
