@@ -201,8 +201,12 @@ jobs:
           # `litellm_proxy/` models: the e-INFRA CZ endpoint is a LiteLLM proxy.
           LITELLM_PROXY_API_BASE: https://llm.ai.e-infra.cz/
           LITELLM_PROXY_API_KEY: ${{ secrets.EINFRA_API_KEY }}
-          # `opencode_go/` models: a provider built into PR-Agent, so only the key is needed.
+          # `opencode_go/` models: a provider built into PR-Agent, so no endpoint is needed.
           OPENCODE_GO.KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          # OpenCode Go rejects requests without an `x-opencode-session` header. This sends a
+          # session id derived from the pull request URL (with every provider, since a comment can
+          # pick any of them); the other providers only use it to group requests, if at all.
+          litellm.add_session_id_to_requests: "true"
           # Never run the tools on pull request events; only answer explicit commands.
           github_action_config.auto_review: "false"
           github_action_config.auto_describe: "false"
