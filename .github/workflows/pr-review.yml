@@ -30,6 +30,7 @@ name: Reusable PR-Agent pull request review
 #         OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 #         SYBILA_API_KEY: ${{ secrets.SYBILA_API_KEY }}
 #         EINFRA_API_KEY: ${{ secrets.EINFRA_API_KEY }}
+#         OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
 #
 # The `permissions` block is required: a called workflow cannot have more permissions than the job
 # that calls it, and PR-Agent needs to write comments. `issue_comment` workflows always run from
@@ -38,13 +39,14 @@ name: Reusable PR-Agent pull request review
 # Providers
 # ---------
 #
-# Three model providers are configured. A model name always starts with the prefix of the
+# Four model providers are configured. A model name always starts with the prefix of the
 # provider that serves it:
 #
 #   prefix          provider                                   key (secret)
 #   openrouter/     OpenRouter (any model it hosts)            OPENROUTER_API_KEY
 #   openai/         Sybila (OpenAI-compatible endpoint)        SYBILA_API_KEY
 #   litellm_proxy/  e-INFRA CZ (LiteLLM proxy endpoint)        EINFRA_API_KEY
+#   opencode_go/    OpenCode Go (hosted model gateway)         OPENCODE_GO_API_KEY
 #
 # The prefixes are fixed provider names understood by PR-Agent, so the two self-hosted endpoints
 # cannot be given names of their own. A key only needs to be passed for the providers that are
@@ -74,6 +76,7 @@ name: Reusable PR-Agent pull request review
 #   /review --config.model=openrouter/google/gemini-4-argon  OpenRouter, using its model slug
 #   /review --config.model=openai/<model>                    Sybila, using a model it serves
 #   /review --config.model=litellm_proxy/thinker             e-INFRA CZ, using a model alias
+#   /review --config.model=opencode_go/<model>               OpenCode Go, using its model id
 #   /describe --config.model=openrouter/openrouter/auto      the same works for other commands
 #
 # Context length: the size of the diff sent to the model is limited by two settings, and the
@@ -124,6 +127,8 @@ on:
         required: false
       EINFRA_API_KEY:
         required: false
+      OPENCODE_GO_API_KEY:
+        required: false
 
 jobs:
   review:
@@ -151,6 +156,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           SYBILA_API_KEY: ${{ secrets.SYBILA_API_KEY }}
           EINFRA_API_KEY: ${{ secrets.EINFRA_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
         run: |
           if [ -z "$MODEL" ]; then
             echo "::error::PR-Agent is not configured; the model input is empty (usually the PR_REVIEW_MODEL repository variable)"
@@ -160,8 +166,9 @@ jobs:
             openrouter/*)    key_name=OPENROUTER_API_KEY ;;
             openai/*)        key_name=SYBILA_API_KEY ;;
             litellm_proxy/*) key_name=EINFRA_API_KEY ;;
+            opencode_go/*)   key_name=OPENCODE_GO_API_KEY ;;
             *)
-              echo "::error::The model must start with openrouter/, openai/ or litellm_proxy/ (got: $MODEL)"
+              echo "::error::The model must start with openrouter/, openai/, litellm_proxy/ or opencode_go/ (got: $MODEL)"
               exit 1
               ;;
           esac
@@ -194,6 +201,8 @@ jobs:
           # `litellm_proxy/` models: the e-INFRA CZ endpoint is a LiteLLM proxy.
           LITELLM_PROXY_API_BASE: https://llm.ai.e-infra.cz/
           LITELLM_PROXY_API_KEY: ${{ secrets.EINFRA_API_KEY }}
+          # `opencode_go/` models: a provider built into PR-Agent, so only the key is needed.
+          OPENCODE_GO.KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
           # Never run the tools on pull request events; only answer explicit commands.
           github_action_config.auto_review: "false"
           github_action_config.auto_describe: "false"
