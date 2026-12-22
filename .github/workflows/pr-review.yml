@@ -202,6 +202,10 @@ jobs:
           # The time limit of one model request (see "Request time limit" above).
           config.ai_timeout: ${{ inputs.ai-timeout || '3600' }}
           config.retry_same_model_on_timeout: "false"
+          # Retry a request that fails (e.g. with a connection error) once, not PR-Agent's default
+          # four times: on a large pull request every attempt can take minutes, and the attempts
+          # usually fail for the same reason. A host-only setting, like `config.ai_timeout`.
+          config.num_retries: "1"
           # `openrouter/` models.
           OPENROUTER.KEY: ${{ secrets.OPENROUTER_API_KEY }}
           # `openai/` models: the Sybila endpoint takes the place of the OpenAI API.
