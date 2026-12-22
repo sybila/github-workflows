@@ -95,6 +95,15 @@ name: Reusable PR-Agent pull request review
 # window mainly helps large pull requests. Do not set it above what the model actually
 # accepts, or the provider rejects the request; a larger window also costs more per request.
 #
+# Streaming
+# ---------
+#
+# Requests to the Sybila endpoint are streamed. Without streaming, nothing is sent back until the
+# whole response is ready, and a review of a large pull request can take more than 15 minutes;
+# a connection that carries no data for that long can be closed on the way between the runner and
+# the endpoint, which loses a response the model has already finished (the endpoint logs status
+# 499, PR-Agent a connection error). Streaming keeps data flowing during the whole request.
+#
 # Security
 # --------
 #
@@ -198,6 +207,17 @@ jobs:
           # `openai/` models: the Sybila endpoint takes the place of the OpenAI API.
           OPENAI.API_BASE: https://ai.infra.sybila.fi.muni.cz/api-15000/
           OPENAI.KEY: ${{ secrets.SYBILA_API_KEY }}
+          # Stream the responses of the Sybila endpoint (see "Streaming" above). PR-Agent only
+          # forces streaming when the request names its provider explicitly, and that setting
+          # applies to every model, so it is set only when this command uses an `openai/` model:
+          # the default model without a model chosen in the comment, or an `openai/` model chosen
+          # in the comment.
+          litellm.custom_llm_provider: >-
+            ${{ (contains(github.event.comment.body, '--config.model=openai/') ||
+            (startsWith(inputs.model, 'openai/') &&
+            !contains(github.event.comment.body, '--config.model='))) && 'openai' || '' }}
+          litellm.force_streaming_custom_llm_provider: openai
+          litellm.force_streaming_api_base_substrings: '["ai.infra.sybila.fi.muni.cz"]'
           # `litellm_proxy/` models: the e-INFRA CZ endpoint is a LiteLLM proxy.
           LITELLM_PROXY_API_BASE: https://llm.ai.e-infra.cz/
           LITELLM_PROXY_API_KEY: ${{ secrets.EINFRA_API_KEY }}
